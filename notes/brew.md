@@ -43,4 +43,5 @@ brew doctor
 
 ## 注意点
 - Homebrew は原則 `sudo` を付けずに実行する。
+- install時には基本的にupdateは内部処理されるのでしなくてよい。
 - `coreutils` や `gnu-sed` など macOS 標準コマンドと名前が被るツールは、デフォルトで `g` プレフィックス付きになるものがある。標準名で使いたい場合は `brew info <pkg>` に表示される `PATH` 設定を確認する。
