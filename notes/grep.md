@@ -3,6 +3,7 @@ title: grep
 categories: [テキスト処理, 検索]
 ---
 
+Global Regular Expression Print  
 ファイルや標準入力から、指定したキーワード（パターン）に一致する行を抜き出す。
 
 ## よく使うオプション

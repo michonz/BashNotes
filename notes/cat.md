@@ -17,7 +17,14 @@ cat memo.txt
 
 # 複数ファイルを連結して新しいファイルに保存する
 cat part1.txt part2.txt > combined.txt
+
+# ファイルに複数行を保存する
+cat << 'EOF' > access.log
+2026-12-14 09:00:01 200 /index.html
+2026-12-14 09:00:05 404 /missing.html
+EOF
 ```
 
 ## 注意点
 - 数千行・数万行ある大きなログファイルに `cat` を使うと画面が一気に流れてしまうため、先頭確認は `head`、末尾確認は `tail`、検索は `grep` を使う方が見やすい。
+- 単数行をファイルに保存する場合は`echo`や`printf`を使う方がスマート。

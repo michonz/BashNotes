@@ -3,6 +3,7 @@ title: pwd
 categories: [ファイル操作]
 ---
 
+Print Working Directory  
 現在自分が作業しているディレクトリ（カレントディレクトリ）のフルパスを表示する。
 
 ## よく使うオプション
