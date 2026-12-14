@@ -1,6 +1,6 @@
 ---
 title: コマンドの調べ方 (--help / man / tldr / type)
-categories: [検索]
+categories: [検索、まとめ]
 ---
 
 オプションや使い方を忘れたときに、ターミナル上でサッと調べるための定番手段。
