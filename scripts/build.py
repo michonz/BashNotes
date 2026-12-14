@@ -30,7 +30,7 @@ DEFAULT_CATEGORIES = [
 ]
 
 INLINE_TOKEN_RE = re.compile(
-    r"(`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\([^)]+\))"
+    r"(``(?:[^`]|`(?!`))+``|`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\([^)]+\))"
 )
 
 
@@ -126,7 +126,12 @@ def format_inline(text: str) -> str:
             parts.append(html.escape(text[pos : match.start()]))
 
         token = match.group(0)
-        if token.startswith("`") and token.endswith("`"):
+        if token.startswith("``") and token.endswith("``") and len(token) >= 4:
+            inner = token[2:-2]
+            if len(inner) >= 2 and inner.startswith(" ") and inner.endswith(" "):
+                inner = inner[1:-1]
+            parts.append(f"<code>{html.escape(inner)}</code>")
+        elif token.startswith("`") and token.endswith("`"):
             parts.append(f"<code>{html.escape(token[1:-1])}</code>")
         elif token.startswith("**") and token.endswith("**"):
             parts.append(f"<strong>{format_inline(token[2:-2])}</strong>")
@@ -154,6 +159,113 @@ def format_inline(text: str) -> str:
 def strip_task_prefix(text: str) -> str:
     """Strip optional `[ ] ` or `[x] ` prefix so checkboxes are never rendered."""
     return re.sub(r"^\[[ xX]\]\s+", "", text)
+
+
+def split_table_row(line: str) -> list[str]:
+    """Split a Markdown table row by unescaped `|` outside backticks."""
+    raw = line.strip()
+    if raw.startswith("|"):
+        raw = raw[1:]
+    if raw.endswith("|") and not raw.endswith("\\|"):
+        raw = raw[:-1]
+
+    cells: list[str] = []
+    buf: list[str] = []
+    in_code = False
+    code_ticks = 0
+    idx = 0
+    length = len(raw)
+
+    while idx < length:
+        ch = raw[idx]
+        if ch == "\\" and idx + 1 < length and raw[idx + 1] == "|":
+            buf.append("|")
+            idx += 2
+            continue
+        if ch == "`":
+            run = 1
+            while idx + run < length and raw[idx + run] == "`":
+                run += 1
+            if not in_code:
+                in_code = True
+                code_ticks = run
+            elif run == code_ticks:
+                in_code = False
+                code_ticks = 0
+            buf.append("`" * run)
+            idx += run
+            continue
+        if ch == "|" and not in_code:
+            cells.append("".join(buf).strip())
+            buf = []
+            idx += 1
+            continue
+        buf.append(ch)
+        idx += 1
+
+    cells.append("".join(buf).strip())
+    return cells
+
+
+def is_table_separator(line: str) -> bool:
+    """Return True if line is a GFM table separator like `| :--- | ---: |`."""
+    if "|" not in line:
+        return False
+    cells = split_table_row(line)
+    if not cells:
+        return False
+    return all(bool(re.match(r"^:?-{3,}:?$", cell)) for cell in cells)
+
+
+def parse_table_alignments(line: str) -> list[str]:
+    """Parse column alignments (`left`/`center`/`right` or empty) from separator line."""
+    alignments: list[str] = []
+    for cell in split_table_row(line):
+        if cell.startswith(":") and cell.endswith(":"):
+            alignments.append("center")
+        elif cell.endswith(":"):
+            alignments.append("right")
+        else:
+            alignments.append("")
+    return alignments
+
+
+def parse_unordered_list(lines: list[str], start_idx: int) -> tuple[str, int]:
+    """Parse an unordered list (supporting nested sublists) starting at start_idx."""
+    first_match = re.match(r"^(\s*)[-*]\s+(.+)$", lines[start_idx])
+    if not first_match:
+        return "", start_idx
+    base_indent = len(first_match.group(1))
+    items: list[dict[str, str]] = []
+    i = start_idx
+    n = len(lines)
+
+    while i < n:
+        match = re.match(r"^(\s*)[-*]\s+(.+)$", lines[i])
+        if not match:
+            break
+        indent = len(match.group(1))
+        if indent < base_indent:
+            break
+        if indent > base_indent:
+            if not items:
+                break
+            sub_html, i = parse_unordered_list(lines, i)
+            if sub_html:
+                items[-1]["sub"] = (items[-1]["sub"] + "\n" + sub_html).strip()
+            continue
+
+        item_text = strip_task_prefix(match.group(2).strip())
+        items.append({"text": format_inline(item_text), "sub": ""})
+        i += 1
+
+    rendered: list[str] = []
+    for entry in items:
+        if entry["sub"]:
+            rendered.append(f"<li>{entry['text']}\n{entry['sub']}\n</li>")
+        else:
+            rendered.append(f"<li>{entry['text']}</li>")
+    return f"<ul>\n{chr(10).join(rendered)}\n</ul>", i
 
 
 def markdown_to_html(md: str) -> str:
@@ -222,15 +334,52 @@ def markdown_to_html(md: str) -> str:
             out.append(f"<blockquote><p>{'<br>'.join(quote_lines)}</p></blockquote>")
             continue
 
-        # Unordered list (- or *)
-        if re.match(r"^[-*]\s+.+$", stripped):
-            items: list[str] = []
-            while i < n and re.match(r"^[-*]\s+.+$", lines[i].strip()):
-                item_text = re.sub(r"^[-*]\s+", "", lines[i].strip())
-                item_text = strip_task_prefix(item_text)
-                items.append(f"<li>{format_inline(item_text)}</li>")
+        # Markdown table (header + separator + rows)
+        if (
+            "|" in line
+            and i + 1 < n
+            and is_table_separator(lines[i + 1])
+        ):
+            headers = split_table_row(line)
+            alignments = parse_table_alignments(lines[i + 1])
+            i += 2
+            rows: list[list[str]] = []
+            while i < n and lines[i].strip() and "|" in lines[i]:
+                rows.append(split_table_row(lines[i]))
                 i += 1
-            out.append(f"<ul>\n{chr(10).join(items)}\n</ul>")
+
+            def cell_attr(col_idx: int) -> str:
+                if col_idx < len(alignments) and alignments[col_idx]:
+                    return f' style="text-align: {alignments[col_idx]}"'
+                return ""
+
+            th_html = "".join(
+                f"<th{cell_attr(idx)}>{format_inline(cell)}</th>"
+                for idx, cell in enumerate(headers)
+            )
+            tr_rows: list[str] = []
+            for row in rows:
+                tds = "".join(
+                    f"<td{cell_attr(idx)}>{format_inline(row[idx] if idx < len(row) else '')}</td>"
+                    for idx in range(len(headers))
+                )
+                tr_rows.append(f"<tr>{tds}</tr>")
+
+            tbody_html = f"<tbody>\n{chr(10).join(tr_rows)}\n</tbody>" if tr_rows else ""
+            out.append(
+                '<div class="table-wrap">\n'
+                "<table>\n"
+                f"<thead><tr>{th_html}</tr></thead>\n"
+                f"{tbody_html}\n"
+                "</table>\n"
+                "</div>"
+            )
+            continue
+
+        # Unordered list (- or *, with optional nested sublists)
+        if re.match(r"^[-*]\s+.+$", stripped):
+            list_html, i = parse_unordered_list(lines, i)
+            out.append(list_html)
             continue
 
         # Ordered list (1. 2. ...)
@@ -253,6 +402,7 @@ def markdown_to_html(md: str) -> str:
             if (
                 not cur
                 or cur.startswith("```")
+                or ("|" in lines[i] and i + 1 < n and is_table_separator(lines[i + 1]))
                 or re.match(r"^(\*{3,}|-{3,}|_{3,})$", cur)
                 or re.match(r"^#{1,6}\s+", cur)
                 or cur.startswith(">")
@@ -270,8 +420,9 @@ def markdown_to_html(md: str) -> str:
 def markdown_to_plain(md: str) -> str:
     """Create plain searchable text from Markdown body (keeping code block contents)."""
     text = re.sub(r"^```.*$", " ", md, flags=re.MULTILINE)
+    text = re.sub(r"^\s*\|?(?:\s*:?-{3,}:?\s*\|)+\s*:?-{3,}:?\s*\|?\s*$", " ", text, flags=re.MULTILINE)
     text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
-    text = re.sub(r"[#>*`]+", " ", text)
+    text = re.sub(r"[#>*`|]+", " ", text)
     text = re.sub(r"\s+", " ", text)
     return text.strip()
 
