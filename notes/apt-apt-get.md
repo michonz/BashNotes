@@ -1,5 +1,5 @@
 ---
-title: apt
+title: apt, apt-get
 categories: [パッケージ管理]
 ---
 
