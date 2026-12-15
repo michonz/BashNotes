@@ -561,6 +561,35 @@ body {
   white-space: pre;
 }
 
+.note-body .code-block .tok-comment {
+  color: #8b949e;
+  font-style: italic;
+}
+
+.note-body .code-block .tok-cmd {
+  color: #79c0ff;
+}
+
+.note-body .code-block .tok-keyword {
+  color: #ff7b72;
+}
+
+.note-body .code-block .tok-option {
+  color: #d2a8ff;
+}
+
+.note-body .code-block .tok-string {
+  color: #98c379;
+}
+
+.note-body .code-block .tok-var {
+  color: #ffa657;
+}
+
+.note-body .code-block .tok-operator {
+  color: #ff7b72;
+}
+
 /* Unordered list */
 .note-body ul {
   list-style: disc;

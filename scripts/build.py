@@ -33,6 +33,141 @@ INLINE_TOKEN_RE = re.compile(
     r"(``(?:[^`]|`(?!`))+``|`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\([^)]+\))"
 )
 
+BASH_LANGS = {"bash", "sh", "shell", "zsh"}
+BASH_KEYWORDS = {
+    "if",
+    "then",
+    "elif",
+    "else",
+    "fi",
+    "for",
+    "in",
+    "do",
+    "done",
+    "while",
+    "until",
+    "case",
+    "esac",
+    "function",
+    "return",
+    "exit",
+    "local",
+    "export",
+}
+BASH_VAR_RE = re.compile(r"\$\{[^}]+\}|\$[A-Za-z_][A-Za-z0-9_]*|\$[@*#?$!0-9]")
+BASH_OP_RE = re.compile(r"&&|\|\||>>|<<|[|><;]")
+BASH_WORD_RE = re.compile(r"[^\s|><;&(){}'\"]+")
+
+
+def highlight_bash_line(line: str) -> str:
+    """Syntax-highlight a single line of bash code in one pass."""
+    out: list[str] = []
+    n = len(line)
+    idx = 0
+    expect_cmd = True
+
+    while idx < n:
+        ch = line[idx]
+
+        if ch.isspace():
+            out.append(ch)
+            idx += 1
+            continue
+
+        # Comment (# at start of line or preceded by whitespace)
+        if ch == "#" and (idx == 0 or line[idx - 1].isspace()):
+            out.append(f'<span class="tok-comment">{html.escape(line[idx:])}</span>')
+            break
+
+        # Single-quoted string
+        if ch == "'":
+            end = line.find("'", idx + 1)
+            end = n if end == -1 else end + 1
+            out.append(f'<span class="tok-string">{html.escape(line[idx:end])}</span>')
+            idx = end
+            expect_cmd = False
+            continue
+
+        # Double-quoted string
+        if ch == '"':
+            end = idx + 1
+            while end < n:
+                if line[end] == "\\" and end + 1 < n:
+                    end += 2
+                    continue
+                if line[end] == '"':
+                    end += 1
+                    break
+                end += 1
+            out.append(f'<span class="tok-string">{html.escape(line[idx:end])}</span>')
+            idx = end
+            expect_cmd = False
+            continue
+
+        # Variable ($var, ${var}, $1, $?, ...)
+        var_match = BASH_VAR_RE.match(line, idx)
+        if var_match:
+            out.append(
+                f'<span class="tok-var">{html.escape(var_match.group(0))}</span>'
+            )
+            idx = var_match.end()
+            expect_cmd = False
+            continue
+
+        # Operators (&&, ||, >>, <<, |, >, <, ;)
+        op_match = BASH_OP_RE.match(line, idx)
+        if op_match:
+            out.append(
+                f'<span class="tok-operator">{html.escape(op_match.group(0))}</span>'
+            )
+            idx = op_match.end()
+            expect_cmd = True
+            continue
+
+        # Grouping characters ({, }, (, ))
+        if ch in "{}()":
+            out.append(html.escape(ch))
+            idx += 1
+            if ch in "{(":
+                expect_cmd = True
+            else:
+                expect_cmd = False
+            continue
+
+        # Word (command, keyword, option, or argument)
+        word_match = BASH_WORD_RE.match(line, idx)
+        if word_match:
+            word = word_match.group(0)
+            preceded_by_space = idx == 0 or line[idx - 1].isspace()
+            if word in BASH_KEYWORDS and expect_cmd:
+                out.append(f'<span class="tok-keyword">{html.escape(word)}</span>')
+                expect_cmd = word in {"then", "do", "else"}
+            elif word in BASH_KEYWORDS and word in {"then", "do", "in"}:
+                out.append(f'<span class="tok-keyword">{html.escape(word)}</span>')
+                expect_cmd = word in {"then", "do"}
+            elif preceded_by_space and word.startswith("-") and len(word) >= 2:
+                out.append(f'<span class="tok-option">{html.escape(word)}</span>')
+                expect_cmd = False
+            elif expect_cmd and "=" not in word:
+                out.append(f'<span class="tok-cmd">{html.escape(word)}</span>')
+                expect_cmd = word == "sudo"
+            else:
+                out.append(html.escape(word))
+                expect_cmd = False
+            idx = word_match.end()
+            continue
+
+        out.append(html.escape(ch))
+        idx += 1
+        expect_cmd = False
+
+    return "".join(out)
+
+
+def highlight_bash(code: str) -> str:
+    """Syntax-highlight bash code block preserving all line breaks."""
+    return "\n".join(highlight_bash_line(line) for line in code.split("\n"))
+
 
 def parse_list_value(raw: str) -> list[str]:
     """Parse categories from inline YAML array or comma-separated string."""
@@ -297,14 +432,18 @@ def markdown_to_html(md: str) -> str:
             lang_class = (
                 f' class="language-{html.escape(lang, quote=True)}"' if lang else ""
             )
-            escaped_code = html.escape("\n".join(code_lines))
+            raw_code = "\n".join(code_lines)
+            if lang.lower() in BASH_LANGS:
+                rendered_code = highlight_bash(raw_code)
+            else:
+                rendered_code = html.escape(raw_code)
             out.append(
                 '<div class="code-block">\n'
                 '  <div class="code-block-header">\n'
                 f'    <span class="code-lang">{escaped_lang}</span>\n'
                 '    <button type="button" class="copy-btn">コピー</button>\n'
                 "  </div>\n"
-                f"  <pre><code{lang_class}>{escaped_code}</code></pre>\n"
+                f"  <pre><code{lang_class}>{rendered_code}</code></pre>\n"
                 "</div>"
             )
             continue
