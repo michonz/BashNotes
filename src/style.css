@@ -562,7 +562,7 @@ body {
 }
 
 .note-body .code-block .tok-comment {
-  color: #8b949e;
+  color: #9ee06e;
   font-style: italic;
 }
 
@@ -579,7 +579,7 @@ body {
 }
 
 .note-body .code-block .tok-string {
-  color: #98c379;
+  color: #e5c07b;
 }
 
 .note-body .code-block .tok-var {
