@@ -788,6 +788,13 @@ body {
   color: var(--text-muted);
 }
 
+.site-footer {
+  margin-top: 28px;
+  text-align: center;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
 /* Mobile Responsive */
 @media (max-width: 768px) {
   .mobile-header {

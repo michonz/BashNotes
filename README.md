@@ -1,6 +1,7 @@
 # BashNotes
 
-Markdown で管理できる自分用の bash コマンド辞典（GitHub Pages 用）です。
+Markdown で管理できる自分用の bash コマンド辞典（GitHub Pages 用）です。  
+※ 個人の学習・備忘録用のメモであり、内容の正確性や動作を保証するものではありません。
 
 ## 構成
 
