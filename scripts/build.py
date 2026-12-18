@@ -371,6 +371,25 @@ def parse_table_alignments(line: str) -> list[str]:
     return alignments
 
 
+def is_block_start(lines: list[str], idx: int) -> bool:
+    """Return True if lines[idx] starts a blank line or any Markdown block element."""
+    cur = lines[idx].strip()
+    return (
+        not cur
+        or cur.startswith("```")
+        or (
+            "|" in lines[idx]
+            and idx + 1 < len(lines)
+            and is_table_separator(lines[idx + 1])
+        )
+        or bool(re.match(r"^(\*{3,}|-{3,}|_{3,})$", cur))
+        or bool(re.match(r"^#{1,6}\s+", cur))
+        or cur.startswith(">")
+        or bool(re.match(r"^[-*]\s+.+$", cur))
+        or bool(re.match(r"^\d+\.\s+.+$", cur))
+    )
+
+
 def parse_unordered_list(lines: list[str], start_idx: int) -> tuple[str, int]:
     """Parse an unordered list (supporting nested sublists) starting at start_idx."""
     first_match = re.match(r"^(\s*)[-*]\s+(.+)$", lines[start_idx])
@@ -384,6 +403,10 @@ def parse_unordered_list(lines: list[str], start_idx: int) -> tuple[str, int]:
     while i < n:
         match = re.match(r"^(\s*)[-*]\s+(.+)$", lines[i])
         if not match:
+            if items and not is_block_start(lines, i):
+                items[-1]["text"] += "<br>" + format_inline(lines[i].strip())
+                i += 1
+                continue
             break
         indent = len(match.group(1))
         if indent < base_indent:
@@ -529,33 +552,28 @@ def markdown_to_html(md: str) -> str:
 
         # Ordered list (1. 2. ...)
         if re.match(r"^\d+\.\s+.+$", stripped):
-            items = []
-            while i < n and re.match(r"^\d+\.\s+.+$", lines[i].strip()):
-                item_text = re.sub(r"^\d+\.\s+", "", lines[i].strip())
-                item_text = strip_task_prefix(item_text)
-                items.append(
-                    f'<li><span class="step-text">{format_inline(item_text)}</span></li>'
-                )
-                i += 1
-            out.append(f"<ol>\n{chr(10).join(items)}\n</ol>")
+            ol_items: list[str] = []
+            while i < n:
+                if re.match(r"^\d+\.\s+.+$", lines[i].strip()):
+                    item_text = re.sub(r"^\d+\.\s+", "", lines[i].strip())
+                    item_text = strip_task_prefix(item_text)
+                    ol_items.append(format_inline(item_text))
+                    i += 1
+                elif ol_items and not is_block_start(lines, i):
+                    ol_items[-1] += "<br>" + format_inline(lines[i].strip())
+                    i += 1
+                else:
+                    break
+            rendered_ol = [
+                f'<li><span class="step-text">{text}</span></li>' for text in ol_items
+            ]
+            out.append(f"<ol>\n{chr(10).join(rendered_ol)}\n</ol>")
             continue
 
         # Paragraph (collect consecutive non-block lines)
         para_lines: list[str] = []
-        while i < n:
-            cur = lines[i].strip()
-            if (
-                not cur
-                or cur.startswith("```")
-                or ("|" in lines[i] and i + 1 < n and is_table_separator(lines[i + 1]))
-                or re.match(r"^(\*{3,}|-{3,}|_{3,})$", cur)
-                or re.match(r"^#{1,6}\s+", cur)
-                or cur.startswith(">")
-                or re.match(r"^[-*]\s+.+$", cur)
-                or re.match(r"^\d+\.\s+.+$", cur)
-            ):
-                break
-            para_lines.append(format_inline(cur))
+        while i < n and not is_block_start(lines, i):
+            para_lines.append(format_inline(lines[i].strip()))
             i += 1
         out.append(f"<p>{'<br>'.join(para_lines)}</p>")
 
