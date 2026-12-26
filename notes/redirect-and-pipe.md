@@ -11,6 +11,16 @@ categories: [パイプ・リダイレクト, 罠・安全対策、まとめ]
 - `コマンド < file`: ファイルの中身を標準入力としてコマンドに渡す
 - `コマンドA | コマンドB`: A の出力をそのまま B の標準入力に渡す（パイプ）
 
+## 入力の渡し方・プロセス置換まとめ
+
+| 記法 | 名称 | 役割 |
+| --- | --- | --- |
+| `< file` | 入力リダイレクト | ファイルを入力にする |
+| `<<< "$var"` | ヒアストリング | 1 行の文字列や変数の値を入力にする |
+| `<< EOF` | ヒアドキュメント | 複数行の文字列を入力にする |
+| `<(command)` | プロセス置換（読み込み） | コマンドの出力をファイルのように扱う |
+| `>(command)` | プロセス置換（書き込み） | コマンドへの入力先をファイルのように扱う |
+
 ## 使用例
 
 ```bash
@@ -23,6 +33,21 @@ grep -i "error" app.log | sort | uniq -c | sort -nr
 
 # 入力元と同じファイルへ結果を戻すときは一時ファイルを経由する
 sort data.txt > data.txt.tmp && mv data.txt.tmp data.txt
+```
+
+```bash
+# ヒアストリング：変数の文字列を 1 行の入力として read やコマンドに渡す
+IFS=' ' read -r day level path time <<< "$line"
+tr 'a-z' 'A-Z' <<< "hello"
+
+# プロセス置換 <(command)：コマンドの出力をファイルのように渡す
+# 例1：awk の複数出力をサブシェルにせず read で受け取る
+read -r count total < <(awk -F ',' 'NR > 1 { c++; sum += $2 } END { print c + 0, sum + 0 }' sales.csv)
+# 例2：2 つのコマンドの出力をファイルとして diff で比較する
+diff <(sort a.txt) <(sort b.txt)
+
+# プロセス置換 >(command)：出力先をファイルのように扱い、別コマンドへ流す
+tee >(grep "ERROR" > error.log) < app.log > /dev/null
 ```
 
 ## 注意点
