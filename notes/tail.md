@@ -23,6 +23,15 @@ tail -n +2 users.csv
 tail -f app.log
 ```
 
+```bash
+# 2~5行目を表示(5行以内も可)
+head -n 5 file.txt | tail -n +2
+
+# sedで2～5行目を表示(簡潔)
+sed -n '2,5p' file.txt
+```
+
 ## 注意点
 - `tail -f` は実行すると終了せず待機状態になるため、止めたいときは `Ctrl + C` を押す。
 - `tail -n 2` と `tail -n +2`（`+` 付き）で意味が大きく変わるので注意。
+- 行間を抽出したいなら sed を使う方が簡潔
