@@ -62,3 +62,4 @@ echo "Updated: $target_file ($lines entries)"
 - **`tmp_dir=""` の初期化と空文字ガード**：`set -u` 下での未定義エラーや、空文字に対する `rm -rf` 事故を防ぐため、`tmp_dir=""` で初期化し、`[[ -n "$tmp_dir" && -d "$tmp_dir" ]]` を確認してから削除する。
 - **bash では `trap cleanup EXIT` 単独が基本**：`Ctrl+C`（`INT`）や `TERM` で中断したときも最終的に `EXIT` が発火するため、`EXIT INT TERM` と並べると `cleanup` が 2 回実行されることがある。
 - **Linux / macOS の互換性**：引数なしの `mktemp` / `mktemp -d` は Linux（GNU）・macOS（BSD）共通で動作する。固定名（`file.tmp` 等）を避けることで既存ファイルの上書きや同時実行時の衝突を防げる。
+- **ShellCheck の `SC2329`（`this function is never invoked`）誤検知**：スクリプト末尾に `exit 0` があると、`trap cleanup EXIT` から間接的に呼ばれる `cleanup()` が「未使用関数」と誤検知されることがある。関数定義の直前に `# shellcheck disable=SC2329` を付けるか、末尾の `exit 0` を省略して対処する（実際の bash 実行ではどちらでも `trap` は正常に動く）。
