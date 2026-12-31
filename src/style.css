@@ -393,7 +393,7 @@ body {
 .content {
   flex: 1;
   min-width: 0;
-  padding: 36px 40px 64px;
+  padding: 12px 14px 24px;
 }
 
 .note-article {
